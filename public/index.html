@@ -5,8 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ship Happens</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
 </head>
 <body>
+  <!-- The 3D world is always running behind everything (it is the backdrop for the menus too) -->
+  <canvas id="canvas"></canvas>
+  <div id="veil"></div>
+
   <!-- Menu: create or join a room -->
   <section id="menu" class="screen">
     <div class="card">
@@ -40,21 +45,38 @@
           <li>Grab ingredients from crates. Chop lettuce (hold E), grill fish and meat (don't burn them).</li>
           <li>Build dishes on the plating counter in the middle of the deck.</li>
           <li>Someone has to steer! Grab the wheel and keep the needle centred or you'll crawl and hit rocks.</li>
-          <li>When docked, carry finished plates to the DELIVER mat before customers leave.</li>
+          <li>When docked, carry finished plates to the DELIVER counter before customers leave.</li>
           <li>Swat seagulls (Q) before they steal unattended plates.</li>
         </ol>
       </div>
     </div>
   </section>
 
-  <!-- Game -->
-  <section id="game" class="screen hidden">
-    <canvas id="canvas" width="960" height="640"></canvas>
+  <!-- In-game HUD -->
+  <section id="game" class="hidden">
+    <div id="orders"></div>
+    <div id="voyage">
+      <div class="vrow"><span class="coin">$</span><b id="coins">0</b><span id="served"></span></div>
+      <div id="route">
+        <div class="line"></div>
+        <span class="isle" style="left:33.33%"></span><span class="isle" style="left:66.66%"></span><span class="isle" style="left:100%"></span>
+        <span id="shipMark"></span>
+      </div>
+      <div id="dest"></div>
+      <div id="course"><span class="lbl">COURSE</span><div class="meter"><i id="needle"></i><em>ANCHORED</em></div></div>
+    </div>
+    <div id="banners"></div>
+    <div id="toasts"></div>
+    <div id="alert"></div>
+    <div id="waveWarn">WAVE INCOMING! <span id="waveArrow">&#10140;</span></div>
+    <div id="prompt"></div>
+    <div id="lockHint">Click to look around with the mouse &nbsp;&middot;&nbsp; Esc frees the cursor</div>
     <div class="controls">
-      <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> move</span>
-      <span><kbd>E</kbd> / <kbd>Space</kbd> pick up, put down, use (hold to chop)</span>
-      <span><kbd>Q</kbd> swat seagulls / throw what you're holding</span>
-      <span>At the wheel: <kbd>A</kbd><kbd>D</kbd> steer, <kbd>E</kbd> let go</span>
+      <span><kbd>WASD</kbd> move</span>
+      <span><kbd>Mouse</kbd> look &middot; wheel zooms</span>
+      <span><kbd>E</kbd>/<kbd>Space</kbd> use (hold to chop)</span>
+      <span><kbd>Q</kbd> swat / throw</span>
+      <span><kbd>M</kbd> mute</span>
     </div>
   </section>
 
@@ -70,8 +92,22 @@
     </div>
   </section>
 
+  <!-- Settings (always available) -->
+  <button id="gear" title="Settings">&#9881;</button>
+  <div id="settings" class="hidden">
+    <h2>Settings</h2>
+    <label>Master volume <input type="range" id="volMaster" min="0" max="100"></label>
+    <label>Music <input type="range" id="volMusic" min="0" max="100"></label>
+    <label>Sound effects <input type="range" id="volSfx" min="0" max="100"></label>
+    <label class="check"><input type="checkbox" id="mute"> Mute everything (M)</label>
+    <label>Graphics
+      <select id="quality"><option value="high">High (shadows, full effects)</option><option value="low">Low (faster)</option></select>
+    </label>
+    <p class="hint" id="fps"></p>
+    <button id="closeSettings">Close</button>
+  </div>
+
   <script src="/shared/constants.js"></script>
-  <script src="js/render.js"></script>
-  <script src="js/main.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

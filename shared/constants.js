@@ -14,7 +14,7 @@
   const PLAYER_RADIUS = 16;
   const PLAYER_SPEED = 190; // px/s
   const INTERACT_REACH = PLAYER_RADIUS + 24; // distance from player centre to a station edge
-  const PICKUP_REACH = 44; // floor items
+  const PICKUP_REACH = 48; // floor items
   const SWAT_REACH = 85;
 
   const T = 56; // station tile size
@@ -86,7 +86,7 @@
     GULL_MAX: 21,
     GULL_SPEED: 170,
     GULL_UNATTENDED: 110, // a plate with no crew this close is fair game
-    THROW_SPEED: 430,
+    THROW_SPEED: 360,
   };
 
   function distToRect(px, py, r) {

@@ -13,12 +13,15 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
 };
 
-function serveFile(res, baseDir, relPath) {
+const THREE_FILES = new Set(['three.module.js', 'three.core.js']);
+
+function serveFile(res, baseDir, relPath, cacheable) {
   const file = path.normalize(path.join(baseDir, relPath));
   if (!file.startsWith(baseDir + path.sep)) {
     res.writeHead(403).end('Forbidden');
@@ -29,7 +32,7 @@ function serveFile(res, baseDir, relPath) {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
       return;
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': cacheable ? 'public, max-age=86400' : 'no-cache' });
     res.end(data);
   });
 }
@@ -39,6 +42,11 @@ const server = http.createServer((req, res) => {
   try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { pathname = '/'; }
   if (pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, rooms: rooms.size }));
+  } else if (pathname.startsWith('/vendor/three/')) {
+    // three.js straight from node_modules: no CDN and no build step
+    const file = pathname.slice('/vendor/three/'.length);
+    if (!THREE_FILES.has(file)) { res.writeHead(404).end('Not found'); return; }
+    serveFile(res, path.join(ROOT, 'node_modules', 'three', 'build'), file, true);
   } else if (pathname.startsWith('/shared/')) {
     serveFile(res, path.join(ROOT, 'shared'), pathname.slice('/shared/'.length));
   } else {

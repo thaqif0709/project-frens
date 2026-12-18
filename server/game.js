@@ -36,7 +36,7 @@ class Game {
         id: r.id, name: r.name, color: r.color,
         x, y, sx: 0, sy: 0, fx: 0, fy: 1,
         held: null, helm: false, chopping: false, swatT: 0, swatCd: 0,
-        input: { mx: 0, my: 0, e: false },
+        input: { mx: 0, my: 0, e: false, steer: 0 }, moving: false,
         stats: { delivered: 0, chopped: 0, swats: 0, stolen: 0, burnt: 0, thrown: 0, overboard: 0, helmTime: 0, trashed: 0, walked: 0 },
       });
     });
@@ -54,6 +54,7 @@ class Game {
     this.wind = rand(-0.5, 0.5);
     this.rockT = 0;
     this.speed = 1;
+    this.steer = 0;
     this.wave = { state: 'calm', t: rand(7, 11), dx: 0, dy: 0, k: 0 };
     this.gullTimer = rand(K.GULL_MIN, K.GULL_MAX);
     this.phase = 'sailing';
@@ -68,6 +69,7 @@ class Game {
     p.input.mx = clamp(Number(input.mx) || 0, -1, 1);
     p.input.my = clamp(Number(input.my) || 0, -1, 1);
     p.input.e = !!input.e;
+    p.input.steer = clamp(Number(input.steer) || 0, -1, 1);
   }
 
   action(id, kind) {
@@ -86,16 +88,18 @@ class Game {
 
   // ---------------------------------------------------------------- helpers
 
-  say(text, x, y, kind) {
-    this.events.push({ id: this.nextId++, text, x: Math.round(x), y: Math.round(y), kind: kind || 'info', at: this.time });
+  // fx is an optional tag the client uses to pick a sound / particle effect
+  say(text, x, y, kind, fx) {
+    this.events.push({ id: this.nextId++, text, x: Math.round(x), y: Math.round(y), kind: kind || 'info', fx: fx || null, at: this.time });
   }
 
-  dropOnFloor(x, y, item, by, vx, vy) {
+  // z / vz are height above the deck and vertical speed (px, px/s) for thrown or dropped-from-above items
+  dropOnFloor(x, y, item, by, vx, vy, z, vz) {
     this.floor.push({
       id: this.nextId++,
       x: clamp(x, DECK.x + 8, DECK.x + DECK.w - 8),
       y: clamp(y, DECK.y + 8, DECK.y + DECK.h - 8),
-      vx: vx || 0, vy: vy || 0, item, by,
+      vx: vx || 0, vy: vy || 0, z: z || 0, vz: vz || 0, item, by,
     });
   }
 
@@ -126,10 +130,11 @@ class Game {
     for (let j = 0; j < count; j++) this.pending.push({ at: 1 + j * K.ORDER_STAGGER, recipe: next() });
     this.walkups = [next()];
     if (n >= 4) this.walkups.push(next());
-    this.say(`Setting sail for ${island.name}!`, 480, 120, 'big');
+    this.say(`Setting sail for ${island.name}!`, 480, 120, 'big', 'sail');
   }
 
   postOrder(recipe, patience) {
+    this.say(`New order: ${S.RECIPES[recipe].name}`, 480, 120, 'info', 'order');
     this.orders.push({ id: this.nextId++, recipe, island: this.leg, t: patience, max: patience });
   }
 
@@ -150,8 +155,10 @@ class Game {
       let drift = this.wind * K.DRIFT_RATE * calm;
       drift += Math.sign(this.offCourse || this.wind) * K.DRIFT_BIAS * calm;
       const helm = this.helmsman();
+      this.steer = 0;
       if (helm) {
-        drift += helm.input.mx * K.STEER_RATE;
+        drift += helm.input.steer * K.STEER_RATE;
+        this.steer = helm.input.steer;
         helm.stats.helmTime += dt;
       }
       this.offCourse = clamp(this.offCourse + drift * dt, -1, 1);
@@ -183,7 +190,7 @@ class Game {
     this.pending = [];
     for (const r of this.walkups) this.postOrder(r, K.WALKUP_PATIENCE);
     this.walkups = [];
-    this.say(`Docked at ${S.ISLANDS[this.leg].name}! Deliver the food!`, 480, 120, 'big');
+    this.say(`Docked at ${S.ISLANDS[this.leg].name}! Deliver the food!`, 480, 120, 'big', 'dock');
   }
 
   hitRock() {
@@ -201,7 +208,7 @@ class Game {
       f.vx += Math.cos(a) * 200;
       f.vy += Math.sin(a) * 200;
     }
-    this.say(`CRUNCH! Hit a rock (-${K.ROCK_PENALTY} coins)`, 480, 120, 'bad');
+    this.say(`CRUNCH! Hit a rock (-${K.ROCK_PENALTY} coins)`, 480, 120, 'bad', 'crunch');
   }
 
   updateOrders(dt) {
@@ -211,7 +218,7 @@ class Game {
       if (o.t <= 0) {
         this.orders.splice(i, 1);
         this.failed++;
-        this.say(`A ${S.RECIPES[o.recipe].name} customer stormed off!`, 480, 120, 'bad');
+        this.say(`A ${S.RECIPES[o.recipe].name} customer stormed off!`, 480, 120, 'bad', 'fail');
       }
     }
   }
@@ -245,6 +252,7 @@ class Game {
       p.swatT = Math.max(0, p.swatT - dt);
       p.swatCd = Math.max(0, p.swatCd - dt);
       p.chopping = false;
+      p.moving = false;
 
       // sliding from waves / rock bumps eases toward the current tilt
       const ease = Math.min(1, 4 * dt);
@@ -267,6 +275,7 @@ class Game {
             st.item.s = 'chopped';
             st.t = 0;
             p.stats.chopped++;
+            this.say('Chopped!', def.x + def.w / 2, def.y - 6, 'good', 'chopped');
           }
         }
       }
@@ -276,6 +285,7 @@ class Game {
       if (len > 0.01) {
         mx /= len; my /= len;
         p.fx = mx; p.fy = my;
+        p.moving = true;
       } else { mx = 0; my = 0; }
       const speed = S.PLAYER_SPEED * (p.chopping ? 0.3 : 1);
       if (mx || my) p.stats.walked += speed * dt;
@@ -359,7 +369,7 @@ class Game {
         if (p.held) {
           p.held = null;
           p.stats.trashed++;
-          this.say('Binned!', cx, cy);
+          this.say('Binned!', cx, cy, 'info', 'bin');
         }
         break;
 
@@ -405,7 +415,7 @@ class Game {
             st.item.by = p.id;
             p.held = null;
             const rid = S.recipeFor(st.item.c);
-            if (rid) this.say(`${S.RECIPES[rid].name} ready!`, cx, cy, 'good');
+            if (rid) this.say(`${S.RECIPES[rid].name} ready!`, cx, cy, 'good', 'ding');
           }
         }
         break;
@@ -442,7 +452,7 @@ class Game {
     p.stats.delivered++;
     p.held = null;
     this.orders.splice(this.orders.indexOf(order), 1);
-    this.say(`+${price} coins, +${tip} tip!`, cx, cy, 'good');
+    this.say(`+${price} coins, +${tip} tip!`, cx, cy, 'good', 'coin');
   }
 
   swatOrThrow(p) {
@@ -452,7 +462,8 @@ class Game {
       const item = p.held;
       p.held = null;
       p.stats.thrown++;
-      this.dropOnFloor(p.x + p.fx * 22, p.y + p.fy * 22, item, p.id, p.fx * K.THROW_SPEED, p.fy * K.THROW_SPEED);
+      this.dropOnFloor(p.x + p.fx * 22, p.y + p.fy * 22, item, p.id, p.fx * K.THROW_SPEED, p.fy * K.THROW_SPEED, 40, 170);
+      this.say('', p.x, p.y, 'info', 'throw');
       return;
     }
     p.swatT = 0.3;
@@ -476,7 +487,7 @@ class Game {
         st.item.s = 'burnt';
         const who = this.players.get(st.by);
         if (who) who.stats.burnt++;
-        this.say('BURNT!', st.def.x + st.def.w / 2, st.def.y - 6, 'bad');
+        this.say('BURNT!', st.def.x + st.def.w / 2, st.def.y - 6, 'bad', 'burnt');
       }
     }
   }
@@ -488,31 +499,40 @@ class Game {
     const friction = Math.exp(-3 * dt);
     for (let i = this.floor.length - 1; i >= 0; i--) {
       const f = this.floor[i];
-      f.vx = (f.vx + ax * dt) * friction;
-      f.vy = (f.vy + ay * dt) * friction;
+      const airborne = f.z > 0;
+      if (airborne) {
+        // flying through the air: gravity only, no deck friction
+        f.vz -= 620 * dt;
+        f.z += f.vz * dt;
+        if (f.z <= 0) { f.z = 0; f.vz = 0; }
+      } else {
+        f.vx = (f.vx + ax * dt) * friction;
+        f.vy = (f.vy + ay * dt) * friction;
+      }
       f.x += f.vx * dt;
       f.y += f.vy * dt;
       // thrown items can be caught by a crewmate with free hands
-      if (Math.hypot(f.vx, f.vy) > 90) {
+      if ((airborne || Math.hypot(f.vx, f.vy) > 90) && f.z < 75) {
         let caught = false;
         for (const p of this.players.values()) {
           if (p.id === f.by || p.held || p.helm) continue;
-          if (Math.hypot(p.x - f.x, p.y - f.y) < R + 8) {
+          if (Math.hypot(p.x - f.x, p.y - f.y) < R + 10) {
             p.held = f.item;
             if (f.item.k === 'plate') f.item.by = p.id;
-            this.say('Nice catch!', p.x, p.y - 30, 'good');
+            this.say('Nice catch!', p.x, p.y - 30, 'good', 'catch');
             caught = true;
             break;
           }
         }
         if (caught) { this.floor.splice(i, 1); continue; }
       }
-      // no railings on this ship: loose items can slide right off the deck
-      if (f.x < DECK.x - 6 || f.x > DECK.x + DECK.w + 6 || f.y < DECK.y - 6 || f.y > DECK.y + DECK.h + 6) {
+      // loose items can slide (or fly) right off the deck
+      const off = f.x < DECK.x - 6 || f.x > DECK.x + DECK.w + 6 || f.y < DECK.y - 6 || f.y > DECK.y + DECK.h + 6;
+      if (off && f.z <= 0) {
         this.floor.splice(i, 1);
         const who = this.players.get(f.by);
         if (who) who.stats.overboard++;
-        this.say(`Splash! There goes the ${this.itemName(f.item)}`, clamp(f.x, 60, 900), clamp(f.y, 110, 600), 'bad');
+        this.say(`Splash! There goes the ${this.itemName(f.item)}`, clamp(f.x, 40, 920), clamp(f.y, 60, 620), 'bad', 'splash');
       }
     }
   }
@@ -552,9 +572,9 @@ class Game {
         this.gulls.push({
           id: this.nextId++,
           x: 480 + Math.cos(a) * 640, y: 320 + Math.sin(a) * 480,
-          state: 'incoming', target: pick(targets), carry: null, dx: 0, dy: 0,
+          state: 'incoming', target: pick(targets), carry: null, dx: 0, dy: 0, z: 230,
         });
-        this.say('SQUAWK!', 480, 120, 'bad');
+        this.say('SQUAWK!', 480, 120, 'bad', 'gull');
       }
     }
 
@@ -568,6 +588,7 @@ class Game {
         }
         const dx = g.target.x - g.x, dy = g.target.y - g.y;
         const d = Math.hypot(dx, dy);
+        g.z = 40 + Math.min(1, d / 420) * 190; // swoop down onto the plate
         if (d < 8) this.gullGrab(g);
         else {
           g.dx = dx / d; g.dy = dy / d;
@@ -578,11 +599,12 @@ class Game {
         const speed = g.state === 'fleeing' ? 340 : 135;
         g.x += g.dx * speed * dt;
         g.y += g.dy * speed * dt;
+        g.z = Math.min(280, g.z + (g.state === 'fleeing' ? 170 : 75) * dt);
         if (g.x < -70 || g.x > S.WORLD.w + 70 || g.y < -70 || g.y > S.WORLD.h + 70) {
           if (g.carry) {
             const victim = this.players.get(g.carry.by);
             if (victim) victim.stats.stolen++;
-            this.say(`A seagull made off with ${victim ? victim.name + "'s" : 'a'} plate!`, 480, 120, 'bad');
+            this.say(`A seagull made off with ${victim ? victim.name + "'s" : 'a'} plate!`, 480, 120, 'bad', 'stolen');
           }
           this.gulls.splice(i, 1);
         }
@@ -603,22 +625,22 @@ class Game {
     // fly off over the nearest stretch of open water
     const a = rand(0, Math.PI * 2);
     g.dx = Math.cos(a); g.dy = Math.sin(a);
-    if (item) { g.carry = item; g.state = 'leaving'; }
+    if (item) { g.carry = item; g.state = 'leaving'; this.say('', g.x, g.y, 'info', 'grab'); }
     else g.state = 'fleeing';
   }
 
   scareGull(g) {
     if (g.carry) {
       const onDeck = g.x > DECK.x && g.x < DECK.x + DECK.w && g.y > DECK.y && g.y < DECK.y + DECK.h;
-      if (onDeck) this.dropOnFloor(g.x, g.y, g.carry, g.carry.by);
-      else this.say('The seagull dropped it in the sea!', clamp(g.x, 60, 900), clamp(g.y, 110, 600), 'bad');
+      if (onDeck) this.dropOnFloor(g.x, g.y, g.carry, g.carry.by, 0, 0, g.z, 0);
+      else this.say('The seagull dropped it in the sea!', clamp(g.x, 40, 920), clamp(g.y, 60, 620), 'bad', 'splash');
       g.carry = null;
     }
     g.target = null;
     g.state = 'fleeing';
     const a = rand(0, Math.PI * 2);
     g.dx = Math.cos(a); g.dy = Math.sin(a);
-    this.say('Shoo!', g.x, g.y - 20, 'good');
+    this.say('Shoo!', g.x, g.y, 'good', 'feather');
   }
 
   // ---------------------------------------------------------------- loop & output
@@ -662,17 +684,18 @@ class Game {
       speed: Math.round(this.speed * 100) / 100,
       rock: Math.round((this.rockT / K.ROCK_SECONDS) * 100) / 100,
       helm: helm ? helm.id : null,
+      steer: this.steer || 0,
       coins: this.coins, tips: this.tips, delivered: this.delivered, failed: this.failed,
       wave: { s: this.wave.state, dx: round1(this.wave.dx), dy: round1(this.wave.dy), k: Math.round(this.wave.k * 100) / 100 },
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, color: p.color, x: round1(p.x), y: round1(p.y),
-        fx: round1(p.fx), fy: round1(p.fy), held: p.held, helm: p.helm, chop: p.chopping, swat: p.swatT > 0,
+        fx: Math.round(p.fx * 100) / 100, fy: Math.round(p.fy * 100) / 100, held: p.held, helm: p.helm, chop: p.chopping, swat: p.swatT > 0, mv: p.moving,
       })),
       stations,
-      floor: this.floor.map((f) => ({ id: f.id, x: round1(f.x), y: round1(f.y), item: f.item })),
-      gulls: this.gulls.map((g) => ({ id: g.id, x: round1(g.x), y: round1(g.y), dx: round1(g.dx), s: g.state, carry: g.carry })),
+      floor: this.floor.map((f) => ({ id: f.id, x: round1(f.x), y: round1(f.y), z: round1(f.z), item: f.item })),
+      gulls: this.gulls.map((g) => ({ id: g.id, x: round1(g.x), y: round1(g.y), z: round1(g.z), dx: round1(g.dx), dy: round1(g.dy), s: g.state, carry: g.carry })),
       orders: this.orders.map((o) => ({ id: o.id, recipe: o.recipe, t: round1(o.t), max: o.max })),
-      events: this.events.map((e) => ({ id: e.id, text: e.text, x: e.x, y: e.y, kind: e.kind })),
+      events: this.events.map((e) => ({ id: e.id, text: e.text, x: e.x, y: e.y, kind: e.kind, fx: e.fx })),
     };
   }
 
