@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ship Happens</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Menu: create or join a room -->
+  <section id="menu" class="screen">
+    <div class="card">
+      <h1>Ship Happens</h1>
+      <p class="tagline">A floating restaurant. A hungry archipelago. Nobody at the wheel.</p>
+      <label>Nickname
+        <input id="name" maxlength="12" placeholder="Sailor" autocomplete="off">
+      </label>
+      <button id="create" class="primary">Create a ship</button>
+      <div class="or">or join your friends</div>
+      <div class="row">
+        <input id="code" maxlength="4" placeholder="CODE" autocomplete="off">
+        <button id="join">Join</button>
+      </div>
+      <p id="menuError" class="error"></p>
+    </div>
+  </section>
+
+  <!-- Lobby: wait for the crew -->
+  <section id="lobby" class="screen hidden">
+    <div class="card">
+      <h2>Ship code</h2>
+      <div id="roomCode" class="code">----</div>
+      <p class="hint">Read it out to your crew. 2-4 players.</p>
+      <ul id="crew"></ul>
+      <button id="start" class="primary">Start the voyage</button>
+      <p id="waiting" class="hint">Waiting for the captain to start...</p>
+      <div class="howto">
+        <b>How to play</b>
+        <ol>
+          <li>Grab ingredients from crates. Chop lettuce (hold E), grill fish and meat (don't burn them).</li>
+          <li>Build dishes on the plating counter in the middle of the deck.</li>
+          <li>Someone has to steer! Grab the wheel and keep the needle centred or you'll crawl and hit rocks.</li>
+          <li>When docked, carry finished plates to the DELIVER mat before customers leave.</li>
+          <li>Swat seagulls (Q) before they steal unattended plates.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game -->
+  <section id="game" class="screen hidden">
+    <canvas id="canvas" width="960" height="640"></canvas>
+    <div class="controls">
+      <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> move</span>
+      <span><kbd>E</kbd> / <kbd>Space</kbd> pick up, put down, use (hold to chop)</span>
+      <span><kbd>Q</kbd> swat seagulls / throw what you're holding</span>
+      <span>At the wheel: <kbd>A</kbd><kbd>D</kbd> steer, <kbd>E</kbd> let go</span>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="screen hidden">
+    <div class="card wide">
+      <h1>Voyage complete!</h1>
+      <div id="totals" class="totals"></div>
+      <h2>Awards</h2>
+      <div id="awards" class="awards"></div>
+      <button id="again" class="primary">Back to the lobby</button>
+      <p id="againWait" class="hint">Waiting for the captain...</p>
+    </div>
+  </section>
+
+  <script src="/shared/constants.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
