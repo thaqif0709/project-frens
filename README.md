@@ -80,7 +80,7 @@ The gear button (top right, on every screen) opens the settings panel:
 
 - Master, music and sound-effect volume, and a mute toggle (`M`). Saved in `localStorage`.
 - Graphics quality. **High** has soft shadows, full particle counts and up to 1.75x pixel ratio.
-  **Low** turns shadows off, thins out particles and renders at 1x pixel ratio.
+  **Low** turns shadows off, thins out particles, simplifies the sea foam and renders at 1x pixel ratio.
 - The current frame rate.
 
 Sound starts on your first click (browsers do not allow audio before that).
@@ -102,13 +102,15 @@ public/js/world/index.js   scene set-up, per-frame update, third-person camera
 public/js/world/ship.js    hull, deck, railing, cabin, mast, sail, flags, deck clutter
 public/js/world/stations.js  crates, boards, grills, plating counter, wheel, delivery counter, bin
 public/js/world/food.js    ingredients (raw / prepared / burnt), plates and finished dishes
-public/js/world/crew.js    crew and customer characters with procedural animation
+public/js/world/crew.js    character builder (bodies, outfits, hats, swappable faces) and crew animation
 public/js/world/gulls.js   seagulls
-public/js/world/island.js  islands, palms, docks, shacks, customers, rocks
-public/js/world/ocean.js   ocean shader (waves, foam, wake)
+public/js/world/island.js  the three ports (beach, harbour town, volcano), docks, locals, customers
+public/js/world/scenery.js sea rocks, buoys, driftwood, jumping fish, far birds
+public/js/world/ocean.js   ocean shader (waves, shallows, foam, wake) and shoreline surf
 public/js/world/sky.js     sky dome, sun, clouds, lights, horizon islands
 public/js/world/effects.js particles: smoke, steam, sparks, splashes, feathers, coins
 public/js/world/textures.js  procedural canvas textures (wood, sailcloth, signs, ...)
+public/js/world/util.js    small helpers, noise, and `bake()` which merges static meshes to cut draw calls
 ```
 
 **How it fits together.** The server simulates each room at 20 ticks per second on a flat 2D

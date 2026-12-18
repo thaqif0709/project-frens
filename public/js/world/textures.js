@@ -217,3 +217,95 @@ export function coalTexture() {
     }
   });
 }
+
+// Clock face for Port Nibble's tower.
+export function clockTexture() {
+  const t = tex(256, 256, (g, w) => {
+    g.clearRect(0, 0, w, w);
+    g.fillStyle = '#fff8e7'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
+    g.strokeStyle = '#34506b'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 116, 0, 7); g.stroke();
+    g.fillStyle = '#12344d';
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.beginPath(); g.arc(128 + Math.sin(a) * 92, 128 - Math.cos(a) * 92, i % 3 ? 5 : 9, 0, 7); g.fill(); }
+    g.strokeStyle = '#12344d'; g.lineCap = 'round';
+    g.lineWidth = 11; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + 44, 128 - 34); g.stroke();
+    g.lineWidth = 7; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 - 18, 128 - 82); g.stroke();
+    g.fillStyle = '#e4572e'; g.beginPath(); g.arc(128, 128, 9, 0, 7); g.fill();
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Rows of rounded roof shingles in slightly different tones.
+export function shingleTexture(base, seed) {
+  return tex(512, 512, (g, w, h) => {
+    const r = rng(seed || 4);
+    const rows = 8, cols = 10, rh = h / rows, cw = w / cols;
+    g.fillStyle = shade(base, -0.12);
+    g.fillRect(0, 0, w, h);
+    for (let y = rows; y >= -1; y--) {
+      for (let x = -1; x <= cols; x++) {
+        const ox = (y % 2 ? 0.5 : 0) * cw + x * cw, oy = y * rh;
+        g.fillStyle = shade(base, (r() - 0.5) * 0.14);
+        g.beginPath();
+        g.moveTo(ox + 1.5, oy - rh * 0.25);
+        g.lineTo(ox + 1.5, oy + rh * 0.62);
+        g.quadraticCurveTo(ox + cw / 2, oy + rh * 1.12, ox + cw - 1.5, oy + rh * 0.62);
+        g.lineTo(ox + cw - 1.5, oy - rh * 0.25);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = 'rgba(0,20,20,0.32)'; g.lineWidth = 2.5; g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(ox + 5, oy + rh * 0.1); g.lineTo(ox + 5, oy + rh * 0.55); g.stroke();
+      }
+    }
+  });
+}
+
+// Soft dark smudges on the deck: under every prop and along the bulwark, so things sit in
+// the scene instead of floating on it. `draw(g, toX, toY, scale)` paints the shapes.
+export function deckShadeTexture(draw) {
+  const W = 1024, H = 416;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.filter = 'blur(9px)';
+  draw(g, W, H);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Chalkboard menu.
+export function chalkTexture(lines) {
+  const t = tex(256, 320, (g, w, h) => {
+    g.fillStyle = '#26352f'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 40; i++) g.fillRect((i * 97) % w, (i * 53) % h, 60, 3);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach(([text, size, color], i) => {
+      g.fillStyle = color || '#f4f1e8';
+      g.font = `bold ${size}px Trebuchet MS, Segoe UI, sans-serif`;
+      g.fillText(text, w / 2, 44 + i * 46, w - 24);
+    });
+    g.strokeStyle = '#f4f1e8'; g.lineWidth = 3; g.setLineDash([10, 7]);
+    g.beginPath(); g.moveTo(40, 74); g.lineTo(w - 40, 74); g.stroke();
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// The ship's ensign: teal field, cream stripe, crossed fork-and-spoon badge.
+export function ensignTexture() {
+  const t = tex(256, 160, (g, w, h) => {
+    g.fillStyle = '#2a9d8f'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f6ecd4'; g.fillRect(0, h * 0.38, w, h * 0.24);
+    g.fillStyle = '#e4572e'; g.fillRect(0, h * 0.44, w, h * 0.12);
+    g.fillStyle = '#12344d'; g.beginPath(); g.arc(w * 0.5, h / 2, 46, 0, 7); g.fill();
+    g.fillStyle = '#ffd43b'; g.beginPath(); g.arc(w * 0.5, h / 2, 37, 0, 7); g.fill();
+    g.strokeStyle = '#12344d'; g.lineWidth = 7; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(w * 0.5 - 18, h / 2 + 22); g.lineTo(w * 0.5 + 18, h / 2 - 22); g.moveTo(w * 0.5 + 18, h / 2 + 22); g.lineTo(w * 0.5 - 18, h / 2 - 22); g.stroke();
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}

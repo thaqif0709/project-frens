@@ -1,6 +1,6 @@
 // The work stations as 3D props, plus the things that change on them (items, progress bars, glow).
 import * as THREE from 'three';
-import { mat, mesh, box, cyl, sph, rng, wx, wz, U } from './util.js';
+import { mat, mesh, box, cyl, sph, rng, wx, wz, U, bake } from './util.js';
 import { woodTexture, speckleTexture, stripeTexture, labelTexture, coalTexture } from './textures.js';
 import { makeIngredient, ItemSlot } from './food.js';
 
@@ -20,6 +20,7 @@ class Bar {
     bg.renderOrder = 20; this.fill.renderOrder = 21;
     this.group.add(bg, this.fill);
     this.group.visible = false;
+    this.group.userData.dynamic = true;
     parent.add(this.group);
   }
   set(frac, color, camera) {
@@ -104,29 +105,52 @@ function buildBoard(def, face) {
 }
 
 function buildGrill(def, face) {
+  // a barrel barbecue: half-drum firebox on splayed legs, hinged hood with a stack, side shelf
   const g = new THREE.Group();
-  const iron = mat('#2d3035', { metalness: 0.55, roughness: 0.5 });
-  g.add(mesh(box(1.28, 0.42, 1.28), iron, { y: 0.69 }));
-  for (const [x, z] of [[0.52, 0.52], [0.52, -0.52], [-0.52, 0.52], [-0.52, -0.52]]) g.add(mesh(cyl(0.05, 0.04, 0.5, 8), iron, { x, y: 0.25, z }));
-  g.add(mesh(box(1.1, 0.03, 1.1), mat('#1c1e22'), { y: 0.2 })); // lower shelf
-  // a few logs on the shelf
-  for (let i = 0; i < 3; i++) g.add(mesh(cyl(0.07, 0.07, 0.7, 8), mat('#8a5a2b'), { x: -0.2 + i * 0.2, y: 0.29, rx: Math.PI / 2 }));
-  // vents on the front
-  for (let i = 0; i < 4; i++) g.add(mesh(box(0.14, 0.05, 0.02), mat('#111'), { x: -0.36 + i * 0.24, y: 0.66, z: 0.645 * face, cast: false }));
+  const iron = mat('#33373d', { metalness: 0.55, roughness: 0.45 });
+  const dark = mat('#1c1e22', { metalness: 0.4, roughness: 0.6 });
+  const steel = mat('#cfd6da', { metalness: 0.8, roughness: 0.3 });
+  const red = mat('#b5372a', { metalness: 0.3, roughness: 0.45 });
+  const back = -face; // the side by the rail
+  // firebox: lower half of a drum lying along X, open on top
+  const drum = new THREE.CylinderGeometry(0.56, 0.56, 1.24, 18, 1, true, Math.PI, Math.PI);
+  g.add(mesh(drum, mat('#33373d', { metalness: 0.55, roughness: 0.45, side: THREE.DoubleSide }), { y: 0.9, rz: Math.PI / 2, rx: 0 }));
+  for (const x of [-0.62, 0.62]) g.add(mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.03, 18, 1, false, Math.PI, Math.PI), iron, { x, y: 0.9, rz: Math.PI / 2 }));
+  g.add(mesh(box(1.3, 0.05, 0.07), red, { y: 0.9, z: 0.56 })); g.add(mesh(box(1.3, 0.05, 0.07), red, { y: 0.9, z: -0.56 })); // rim
+  for (const x of [-0.5, 0.5]) for (const z of [-0.36, 0.36]) g.add(mesh(cyl(0.035, 0.03, 0.62, 6), dark, { x: x * 1.08, y: 0.26, z: z * 1.25, rz: -Math.sign(x) * 0.12, rx: Math.sign(z) * 0.12 }));
+  for (const z of [-0.47, 0.47]) g.add(mesh(cyl(0.1, 0.1, 0.05, 10), dark, { x: 0.55, y: 0.1, z, rx: Math.PI / 2 })); // wheels
+  g.add(mesh(box(1.0, 0.03, 0.7), dark, { y: 0.22 })); // lower shelf
+  for (let i = 0; i < 3; i++) g.add(mesh(cyl(0.07, 0.07, 0.6, 7), mat('#8a5a2b'), { x: -0.2 + i * 0.2, y: 0.3 + (i === 1 ? 0.1 : 0), rx: Math.PI / 2 }));
+  g.add(mesh(box(0.34, 0.3, 0.26), mat('#b08d57'), { x: 0.3, y: 0.38, z: 0.1, ry: 0.3 })); // charcoal sack
+  // vents and thermometer on the front
+  for (let i = 0; i < 3; i++) g.add(mesh(box(0.12, 0.035, 0.02), dark, { x: -0.3 + i * 0.3, y: 0.62, z: 0.47 * face, rx: face * -0.6, cast: false }));
   // glowing coal bed + grate
   const coalMat = new THREE.MeshStandardMaterial({ color: '#2a1208', emissive: '#ffffff', emissiveMap: coalTexture(), emissiveIntensity: 0.5, roughness: 1 });
-  g.add(mesh(box(1.12, 0.04, 1.12), coalMat, { y: 0.9, cast: false }));
-  g.add(mesh(box(1.3, 0.06, 0.09), iron, { y: 0.93, z: 0.6 })); g.add(mesh(box(1.3, 0.06, 0.09), iron, { y: 0.93, z: -0.6 }));
-  g.add(mesh(box(0.09, 0.06, 1.3), iron, { y: 0.93, x: 0.6 })); g.add(mesh(box(0.09, 0.06, 1.3), iron, { y: 0.93, x: -0.6 }));
-  for (let i = 0; i < 10; i++) g.add(mesh(cyl(0.014, 0.014, 1.16, 5), mat('#0f1012', { metalness: 0.7, roughness: 0.4 }), { x: -0.5 + i * 0.111, y: 0.955, rx: Math.PI / 2, cast: false }));
-  // wind shield on the rail side with hanging tools
-  g.add(mesh(box(1.28, 0.6, 0.05), iron, { y: 1.22, z: -0.62 * face }));
-  g.add(mesh(box(0.03, 0.34, 0.02), mat('#cfd6da', { metalness: 0.8, roughness: 0.3 }), { x: -0.3, y: 1.22, z: -0.58 * face }));
-  g.add(mesh(box(0.11, 0.13, 0.02), mat('#cfd6da', { metalness: 0.8, roughness: 0.3 }), { x: -0.3, y: 1.02, z: -0.58 * face }));
-  g.add(mesh(new THREE.TorusGeometry(0.05, 0.012, 5, 10), mat('#cfd6da', { metalness: 0.8, roughness: 0.3 }), { x: 0.25, y: 1.02, z: -0.58 * face }));
-  g.add(mesh(box(0.025, 0.3, 0.02), mat('#cfd6da', { metalness: 0.8, roughness: 0.3 }), { x: 0.25, y: 1.22, z: -0.58 * face }));
+  g.add(mesh(box(1.16, 0.04, 1.02), coalMat, { y: 0.86, cast: false }));
+  for (let i = 0; i < 11; i++) g.add(mesh(cyl(0.014, 0.014, 1.06, 5), mat('#0f1012', { metalness: 0.7, roughness: 0.4 }), { x: -0.55 + i * 0.11, y: 0.935, rx: Math.PI / 2, cast: false }));
+  for (const z of [-0.5, 0.5]) g.add(mesh(cyl(0.018, 0.018, 1.2, 5), dark, { y: 0.935, z, rz: Math.PI / 2, cast: false }));
+  // hood: the other half of the drum, hinged open towards the rail
+  const hood = new THREE.Group();
+  hood.add(mesh(new THREE.CylinderGeometry(0.57, 0.57, 1.26, 18, 1, true, 0, Math.PI), mat('#b5372a', { metalness: 0.3, roughness: 0.45, side: THREE.DoubleSide }), { rz: Math.PI / 2 }));
+  for (const x of [-0.63, 0.63]) hood.add(mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.03, 18, 1, false, 0, Math.PI), red, { x, rz: Math.PI / 2 }));
+  hood.add(mesh(cyl(0.025, 0.025, 0.7, 6), mat('#c79a55'), { y: 0.16, z: 0.62 * face, rz: Math.PI / 2 })); // wooden handle
+  for (const x of [-0.3, 0.3]) hood.add(mesh(box(0.03, 0.03, 0.12), steel, { x, y: 0.16, z: 0.57 * face }));
+  hood.add(mesh(cyl(0.07, 0.08, 0.4, 8), dark, { x: 0.36, y: 0.7 })); // smoke stack
+  hood.add(mesh(new THREE.ConeGeometry(0.13, 0.1, 8), dark, { x: 0.36, y: 0.96 }));
+  hood.add(mesh(cyl(0.075, 0.075, 0.02, 12), mat('#f4f1e8'), { x: -0.2, y: 0.49, z: 0.3 * face, rx: face * (Math.PI / 2 - 0.55) })); // thermometer
+  hood.position.set(0, 0.92, 0.56 * back);
+  hood.rotation.x = back * 0.95; // swung open towards the rail
+  hood.children.forEach((c) => { c.position.z -= 0.56 * back; });
+  g.add(hood);
+  // side shelf with a sauce bottle and tongs
+  g.add(mesh(box(0.42, 0.04, 0.6), mat('#c79a55'), { x: -0.86, y: 0.9 }));
+  for (const z of [-0.2, 0.2]) g.add(mesh(box(0.3, 0.03, 0.03), dark, { x: -0.74, y: 0.8, z, rz: 0.5 }));
+  g.add(mesh(cyl(0.045, 0.05, 0.2, 8), mat('#c2330f'), { x: -0.9, y: 1.02, z: 0.14 }));
+  g.add(mesh(new THREE.ConeGeometry(0.03, 0.08, 6), mat('#f4f1e8'), { x: -0.9, y: 1.16, z: 0.14 }));
+  g.add(mesh(box(0.03, 0.015, 0.34), steel, { x: -0.88, y: 0.93, z: -0.12, ry: 0.2 }));
+  g.add(mesh(box(0.03, 0.015, 0.34), steel, { x: -0.8, y: 0.93, z: -0.1, ry: -0.1 }));
   const hold = new THREE.Group();
-  hold.position.set(0, 0.975, 0);
+  hold.position.set(0, 0.955, 0);
   hold.scale.setScalar(1.3);
   g.add(hold);
   const light = new THREE.PointLight('#ff7a2a', 0, 5, 2);
@@ -151,22 +175,28 @@ function buildPlate(def, i) {
   return { group: g, hold };
 }
 
-function buildTrash() {
+function buildTrash(def, face) {
+  // a dented green bin with its lid hinged open at the back and fish bones poking out
   const g = new THREE.Group();
-  const profile = [[0, 0], [0.42, 0], [0.5, 0.95], [0.54, 0.97], [0.54, 1.02], [0.44, 1.02], [0.38, 0.1], [0, 0.1]].map((p) => new THREE.Vector2(p[0], p[1]));
-  g.add(mesh(new THREE.LatheGeometry(profile, 20), mat('#3d7a4f', { roughness: 0.6, side: THREE.DoubleSide })));
-  for (const y of [0.3, 0.62]) g.add(mesh(new THREE.TorusGeometry(0.455 + (y - 0.3) * 0.085, 0.02, 5, 20), mat('#2c5a3a'), { y, rx: Math.PI / 2 }));
-  g.add(mesh(cyl(0.44, 0.44, 0.02, 20), mat('#151a17'), { y: 0.7, cast: false }));
-  // lid propped against the side + a fish bone sticking out, obviously
+  const green = mat('#3d7a4f', { roughness: 0.6, side: THREE.DoubleSide }), band = mat('#2c5a3a'), back = -face;
+  const profile = [[0, 0], [0.4, 0], [0.42, 0.06], [0.5, 0.95], [0.53, 0.97], [0.53, 1.02], [0.45, 1.02], [0.38, 0.12], [0, 0.12]].map((p) => new THREE.Vector2(p[0], p[1]));
+  g.add(mesh(new THREE.LatheGeometry(profile, 20), green));
+  for (const y of [0.3, 0.64]) g.add(mesh(new THREE.TorusGeometry(0.445 + (y - 0.3) * 0.09, 0.022, 5, 20), band, { y, rx: Math.PI / 2 }));
+  for (const sd of [-1, 1]) g.add(mesh(new THREE.TorusGeometry(0.08, 0.018, 5, 10, Math.PI), band, { x: sd * 0.52, y: 0.72, rz: -sd * Math.PI / 2 })); // carry handles
+  g.add(mesh(cyl(0.44, 0.44, 0.02, 20), mat('#151a17'), { y: 0.82, cast: false }));
+  for (const [x, z, c] of [[0.12, 0.1, '#8a5a2b'], [-0.18, -0.12, '#c9c4b8'], [0.05, -0.2, '#5d7a4e']]) g.add(mesh(sph(0.13, 6, 5), mat(c, { flatShading: true }), { x, y: 0.84, z, s: [1, 0.6, 1] })); // rubbish
   const lid = new THREE.Group();
-  lid.add(mesh(cyl(0.56, 0.56, 0.05, 20), mat('#4a8f5e')));
-  lid.add(mesh(new THREE.TorusGeometry(0.09, 0.02, 5, 10, Math.PI), mat('#2c5a3a'), { y: 0.03 }));
-  lid.position.set(0.72, 0.45, 0.1); lid.rotation.z = 1.15;
+  lid.add(mesh(cyl(0.56, 0.56, 0.05, 20), mat('#4a8f5e'), { z: -0.56 * back }));
+  lid.add(mesh(new THREE.SphereGeometry(0.5, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.25), mat('#4a8f5e'), { y: -0.33, z: -0.56 * back }));
+  lid.add(mesh(new THREE.TorusGeometry(0.09, 0.02, 5, 10, Math.PI), band, { y: 0.16, z: -0.56 * back }));
+  lid.position.set(0, 1.03, 0.54 * back);
+  lid.rotation.x = back * 0.62; // propped ajar
   g.add(lid);
-  g.add(mesh(box(0.03, 0.4, 0.03), mat('#f1ede2'), { x: -0.1, y: 0.98, z: 0.1, rz: 0.4 }));
-  for (let i = 0; i < 3; i++) g.add(mesh(box(0.16, 0.02, 0.02), mat('#f1ede2'), { x: -0.14 - i * 0.03, y: 0.95 + i * 0.07, z: 0.1, rz: 0.4 }));
+  g.add(mesh(box(0.03, 0.42, 0.03), mat('#f1ede2'), { x: -0.12, y: 1.0, z: 0.12 * face, rz: 0.4 }));
+  for (let i = 0; i < 3; i++) g.add(mesh(box(0.16, 0.02, 0.02), mat('#f1ede2'), { x: -0.16 - i * 0.03, y: 0.97 + i * 0.07, z: 0.12 * face, rz: 0.4 }));
+  g.add(mesh(new THREE.ConeGeometry(0.06, 0.1, 3), mat('#f1ede2'), { x: -0.27, y: 1.21, z: 0.12 * face, rz: 0.4 + Math.PI / 2, s: [1, 1, 0.3] }));
   const label = sign('BIN', '#12344d', '#ffffff', 0.5, 0.24);
-  label.position.set(0, 0.55, 0.49); label.rotation.x = -0.08;
+  label.position.set(0, 0.5, 0.485 * face); label.rotation.x = -0.085 * face; if (face < 0) label.rotation.y = Math.PI;
   g.add(label);
   return { group: g };
 }
@@ -196,6 +226,9 @@ function buildWheel() {
   }
   wheel.add(mesh(cyl(0.12, 0.12, 0.14, 12), brass, { rz: Math.PI / 2 }));
   wheel.position.set(-0.38, 1.1, 0);
+  wheel.userData.dynamic = true;
+  bake(wheel);
+  needle.userData.dynamic = true;
   g.add(wheel);
   g.add(mesh(cyl(0.05, 0.05, 0.3, 8), mat('#5e3a1c'), { x: -0.22, y: 1.1, rz: Math.PI / 2 }));
   return { group: g, wheel, needle };
@@ -239,13 +272,13 @@ export function createStations(ship) {
     else if (def.type === 'board') st = buildBoard(def, face);
     else if (def.type === 'grill') st = buildGrill(def, face);
     else if (def.type === 'plate') st = buildPlate(def, plateIdx++);
-    else if (def.type === 'trash') st = buildTrash();
+    else if (def.type === 'trash') st = buildTrash(def, face);
     else if (def.type === 'wheel') st = buildWheel();
     else st = buildDelivery();
     st.def = def;
     st.group.position.set(cx, 0, cz);
     st.pos = new THREE.Vector3(cx, 1, cz);
-    if (st.hold) st.slot = new ItemSlot(st.hold);
+    if (st.hold) { st.hold.userData.dynamic = true; st.slot = new ItemSlot(st.hold); }
     st.bar = new Bar(st.group, def.type === 'plate' ? 1.75 : 1.85);
     // highlight frame shown when the local player can use this station
     const hw = (def.w * U) / 2 + 0.1, hd = (def.h * U) / 2 + 0.1;
@@ -261,6 +294,7 @@ export function createStations(ship) {
     hl.children.forEach((c) => (c.renderOrder = 15));
     hl.position.y = 0.06;
     hl.visible = false;
+    hl.userData.dynamic = true;
     st.highlight = hl; st.arrow = arrow; st.hlMat = hm;
     st.group.add(hl);
     ship.add(st.group);

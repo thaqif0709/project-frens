@@ -93,14 +93,14 @@ kbd {
 #course.anchored #needle { display: none; }
 #course.anchored .meter em { display: block; }
 
-#banners { position: absolute; left: 0; right: 0; top: 118px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#banners { position: absolute; left: 0; right: 0; top: 164px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .toast { font-weight: bold; color: #fff; text-shadow: -2px 0 #12344d, 2px 0 #12344d, 0 -2px #12344d, 0 2px #12344d, 0 4px 6px rgba(0,0,0,.4); white-space: nowrap; }
 .toast.good { color: #b2f2bb; } .toast.bad { color: #ffc9c9; }
 .toast.banner { font-size: 22px; animation: banner 2.8s forwards; }
 .toast.banner.big { font-size: 30px; color: #ffe066; }
 .toast.banner.info { font-size: 17px; }
 #toasts .toast { position: absolute; transform: translate(-50%, -50%); font-size: 18px; animation: floatup 1.6s forwards; }
-#alert { position: absolute; left: 0; right: 0; top: 192px; text-align: center; font-size: 22px; font-weight: bold; color: #ffec99; text-shadow: -2px 0 #12344d, 2px 0 #12344d, 0 -2px #12344d, 0 2px #12344d; animation: blink 1s infinite; }
+#alert { position: absolute; left: 0; right: 0; top: 112px; text-align: center; font-size: 22px; font-weight: bold; color: #ffec99; text-shadow: -2px 0 #12344d, 2px 0 #12344d, 0 -2px #12344d, 0 2px #12344d; animation: blink 1s infinite; }
 #alert.danger { font-size: 40px; color: #ff6b6b; animation: blink .4s infinite; }
 #waveWarn { position: absolute; left: 0; right: 0; bottom: 150px; text-align: center; font-size: 30px; font-weight: bold; color: #fff; text-shadow: -2px 0 #1864ab, 2px 0 #1864ab, 0 -2px #1864ab, 0 2px #1864ab; opacity: 0; transition: opacity .15s; }
 #waveWarn.show { opacity: 1; }

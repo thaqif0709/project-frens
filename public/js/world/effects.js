@@ -58,20 +58,24 @@ export function createEffects(scene) {
     smoke(pos, dark) {
       emit('puff', pos, { vx: rnd(0.15), vy: 0.7 + Math.random() * 0.5, vz: rnd(0.15), life: 1.6 + Math.random(), size: 0.25, grow: 1.1, alpha: dark ? 0.75 : 0.4, color: dark ? '#3b3b3b' : '#e8e8e8', drag: 0.4 });
     },
+    plume(pos, dark) { // big slow puffs: a volcano, a bonfire
+      emit('puff', pos, { vx: rnd(0.35) - 0.5, vy: 1.3 + Math.random() * 0.7, vz: rnd(0.35), life: 4 + Math.random() * 2, size: 1.3, grow: 3.4, alpha: dark ? 0.6 : 0.35, color: dark ? '#4a4442' : '#e8e8e8', drag: 0.15 });
+    },
     steam(pos) {
       emit('puff', pos, { vx: rnd(0.08), vy: 0.45, vz: rnd(0.08), life: 1.1, size: 0.12, grow: 0.5, alpha: 0.35, color: '#ffffff' });
     },
     spark(pos) {
       emit('drop', pos, { vx: rnd(0.9), vy: 1.2 + Math.random() * 1.3, vz: rnd(0.9), life: 0.5, size: 0.5, grow: 0.1, gravity: 5, color: '#ffb13b' });
     },
-    splash(pos) {
-      for (let i = 0; i < n(22); i++) {
-        const a = Math.random() * Math.PI * 2, s = 1 + Math.random() * 2.2;
-        emit('drop', pos, { vx: Math.cos(a) * s, vy: 3.5 + Math.random() * 3.5, vz: Math.sin(a) * s, life: 1.1, size: 1 + Math.random(), grow: 0.4, gravity: 12, color: i % 3 ? '#e8f7ff' : '#9bd8f0' });
+    splash(pos, k) { // k < 1 for a small plop (a jumping fish)
+      k = k || 1;
+      for (let i = 0; i < n(22 * k); i++) {
+        const a = Math.random() * Math.PI * 2, s = (1 + Math.random() * 2.2) * Math.sqrt(k);
+        emit('drop', pos, { vx: Math.cos(a) * s, vy: (3.5 + Math.random() * 3.5) * Math.sqrt(k), vz: Math.sin(a) * s, life: 1.1, size: (1 + Math.random()) * Math.sqrt(k), grow: 0.4, gravity: 12, color: i % 3 ? '#e8f7ff' : '#9bd8f0' });
       }
-      for (let i = 0; i < n(6); i++) emit('puff', pos, { vx: rnd(0.8), vy: 1 + Math.random(), vz: rnd(0.8), life: 0.9, size: 0.5, grow: 1.6, alpha: 0.8 });
-      emit('ring', pos, { life: 1.2, size: 0.4, grow: 3.2, alpha: 0.9 });
-      emit('ring', pos, { life: 1.7, size: 0.2, grow: 4.4, alpha: 0.6 });
+      for (let i = 0; i < n(6 * k); i++) emit('puff', pos, { vx: rnd(0.8), vy: 1 + Math.random(), vz: rnd(0.8), life: 0.9, size: 0.5 * k, grow: 1.6 * k, alpha: 0.8 });
+      emit('ring', pos, { life: 1.2, size: 0.4 * k, grow: 3.2 * k, alpha: 0.9 });
+      if (k >= 1) emit('ring', pos, { life: 1.7, size: 0.2, grow: 4.4, alpha: 0.6 });
     },
     feathers(pos) {
       for (let i = 0; i < n(14); i++) {

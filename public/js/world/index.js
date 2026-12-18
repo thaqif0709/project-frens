@@ -1,12 +1,13 @@
 // Ties the 3D world together: scene, ship, ocean, islands, crew, gulls, effects and the
 // third-person camera. main.js feeds it server snapshots; it never talks to the network.
 import * as THREE from 'three';
-import { wx, wz, U } from './util.js';
+import { wx, wz, U, bake } from './util.js';
 import { createOcean, swellAt } from './ocean.js';
 import { createSky, createClouds, createLights, createHorizonIslands, FOG_COLOR, SUN_DIR } from './sky.js';
 import { createShip, SHIP_FLOAT } from './ship.js';
 import { createStations } from './stations.js';
-import { createIsland, createRocks } from './island.js';
+import { createIsland } from './island.js';
+import { createScenery } from './scenery.js';
 import { Character } from './crew.js';
 import { Gull } from './gulls.js';
 import { ItemSlot } from './food.js';
@@ -29,7 +30,8 @@ export class World {
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 1600);
     this.scene.add(this.camera);
 
-    this.scene.add(createSky());
+    this.sky = createSky();
+    this.scene.add(this.sky);
     this.clouds = createClouds();
     this.scene.add(this.clouds);
     this.scene.add(createHorizonIslands());
@@ -43,19 +45,20 @@ export class World {
     this.ship = createShip();
     this.shipRoot.add(this.ship.group);
     this.stations = createStations(this.shipRoot);
+    bake(this.shipRoot); // merge the static hull, cabin, props and station bodies into a handful of meshes
     this.crewLayer = new THREE.Group();
     this.looseLayer = new THREE.Group();
     this.shipRoot.add(this.crewLayer, this.looseLayer);
 
     this.islands = S.ISLANDS.map((_, i) => {
-      const isl = createIsland(i);
+      const isl = createIsland(i, this.ocean);
       isl.group.visible = false;
       this.scene.add(isl.group);
       return isl;
     });
-    this.rocks = createRocks();
-    this.scene.add(this.rocks);
     this.effects = createEffects(this.scene);
+    this.scenery = createScenery(this.ocean, this.effects);
+    this.scene.add(this.scenery.group);
 
     this.chars = new Map();
     this.loose = new Map();
@@ -82,7 +85,8 @@ export class World {
     this.lights.sun.castShadow = high;
     this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio || 1, 1.75) : Math.min(window.devicePixelRatio || 1, 1));
     this.effects.setBudget(high ? 1 : 0.4);
-    this.clouds.visible = true;
+    // low quality drops the lacy foam detail from the sea shader
+    if (high) delete this.ocean.material.defines.LOW_DETAIL; else this.ocean.material.defines.LOW_DETAIL = 1;
     this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
     this.resize();
   }
@@ -145,7 +149,7 @@ export class World {
     switch (e.fx) {
       case 'splash': { const p = this.worldPos(e.x, e.y, 0); p.y = 0.15; fx.splash(p); break; }
       case 'feather': { const p = this.worldPos(e.x, e.y, 1.5); fx.feathers(p); break; }
-      case 'coin': fx.coins(this.worldPos(e.x, e.y + 20, 1.5)); break;
+      case 'coin': fx.coins(this.worldPos(e.x, e.y + 20, 1.5)); for (const c of this.chars.values()) c.cheerT = 1.8; break;
       case 'ding': fx.burst(this.worldPos(e.x, e.y + 34, 1.3), '#ffe066'); break;
       case 'chopped': fx.burst(this.worldPos(e.x, e.y + 34, 1.1), '#8fe05f'); break;
       case 'burnt': { const p = this.worldPos(e.x, e.y + 34, 1.1); for (let i = 0; i < 8; i++) fx.smoke(p, true); break; }
@@ -153,6 +157,7 @@ export class World {
       case 'catch': fx.burst(this.worldPos(e.x, e.y + 30, 1.2), '#ffffff'); break;
       case 'crunch':
         this.cam.shake = 1;
+        for (const c of this.chars.values()) c.stumbleT = 1.3;
         for (let i = 0; i < 5; i++) { const p = this.worldPos(200 + i * 140, 340, 0); p.y = 0.2; p.z += (i % 2 ? 6 : -6); fx.splash(p); }
         break;
     }
@@ -196,6 +201,7 @@ export class World {
     const k = state.wave.s === 'tilt' ? state.wave.k : 0;
     ou.uSwell.value += (1 + k * 1.4 - ou.uSwell.value) * Math.min(1, dt * 2);
     this.clouds.userData.update(dt);
+    if (this.sky.material && this.sky.material.uniforms && this.sky.material.uniforms.uTime) this.sky.material.uniforms.uTime.value = t;
 
     const ease = Math.min(1, dt * 5);
     // server tilt direction (dx, dy) is where things slide: that side of the deck dips
@@ -208,10 +214,11 @@ export class World {
     this.shipRoot.position.y = SHIP_FLOAT + swellAt(0, 0, t, ou.uSwell.value) * 0.3 + (state.rock > 0.6 && sailing ? Math.sin(t * 40) * 0.01 : 0);
     this.shipRoot.updateMatrixWorld(true);
     this.ship.update(t);
-    this.rocks.userData.update(state.offCourse, sailing, dt);
+    this.scenery.update(state, this.seaSpeed, dt, t);
 
     // ---- islands slide past: the destination ahead, the one we left astern
     const along = sailing ? (1 - state.progress) * LEG_DISTANCE : 0;
+    let lag = 0;
     this.islands.forEach((isl, i) => {
       let x = null;
       if (i === state.leg) x = along;
@@ -220,8 +227,17 @@ export class World {
       if (isl.group.visible) {
         isl.group.position.set(DOCK_AT.x + x, 0, DOCK_AT.z);
         isl.update(state.orders, i === state.leg && state.phase === 'docked', dt, t);
+        if (lag < 2) ou.uIsles.value[lag++].set(isl.group.position.x + isl.center.x, isl.group.position.z + isl.center.z, isl.shoreRadius);
+        if (Math.abs(x) < 160) for (let n = 0; n < isl.emitters.length; n++) { // chimneys, cook fires, the volcano
+          const em = isl.emitters[n];
+          for (let j = this.every('i' + i + '_' + n, em.rate * (this.quality === 'high' ? 1 : 0.5), dt); j > 0; j--) {
+            const p = em.pos.clone().add(isl.group.position);
+            if (em.big) this.effects.plume(p, em.dark); else this.effects.smoke(p, em.dark);
+          }
+        }
       }
     });
+    while (lag < 2) ou.uIsles.value[lag++].z = -1;
 
     // ---- stations
     const target = me && !me.helm ? S.findStation(me.x, me.y) : null;
@@ -245,13 +261,16 @@ export class World {
     // ---- crew
     this.smooth(this.views.players, state.players, dt);
     const seen = new Set();
+    const ctx = { steer: state.steer || 0, tiltX: this.tilt.x, tiltZ: this.tilt.z, waveK: k, warn: state.wave.s === 'warn', panic: false };
+    const hot = state.stations.filter((sd) => sd.burn > 0.5).map((sd) => this.stations.map.get(sd.id).def);
     for (const p of state.players) {
       seen.add(p.id);
       let c = this.chars.get(p.id);
       if (!c) { c = new Character(p, p.id === myId); this.chars.set(p.id, c); this.crewLayer.add(c.group); c.yaw = Math.atan2(p.fx, p.fy); }
       const v = this.views.players.get(p.id);
       c.group.position.set(wx(v.x), 0, wz(v.y));
-      c.update(p, dt, t, state.steer || 0);
+      ctx.panic = hot.some((d) => Math.hypot(d.x + d.w / 2 - p.x, d.y + d.h / 2 - p.y) < 230);
+      c.update(p, dt, t, ctx);
       // sounds this crew member makes
       const here = () => this.worldPos(p.x, p.y, 1);
       if (c.stepFlag) sounds.push({ n: 'step', p: here(), v: p.id === myId ? 0.45 : 0.8 });
@@ -308,7 +327,7 @@ export class World {
   updateCamera(me, state, dt) {
     const cam = this.cam;
     // pull back at the wheel so the helmsman can see the bow and the sea
-    if (me && me.helm && !cam.helm) { cam.helm = true; cam.saved = { dist: cam.wantDist, pitch: cam.pitch }; cam.wantDist = 12.5; cam.pitch = Math.max(cam.pitch, 0.5); cam.easeYaw = 1.2; }
+    if (me && me.helm && !cam.helm) { cam.helm = true; cam.saved = { dist: cam.wantDist, pitch: cam.pitch }; cam.wantDist = 12.5; cam.pitch = Math.max(cam.pitch, 0.56); cam.easeYaw = 1.2; }
     if (me && !me.helm && cam.helm) { cam.helm = false; if (cam.saved) { cam.wantDist = cam.saved.dist; cam.pitch = cam.saved.pitch; } }
     if (cam.easeYaw > 0) {
       cam.easeYaw -= dt;
@@ -336,7 +355,8 @@ export class World {
     let want = cam.wantDist;
     this.ray.set(cam.target, dir);
     this.ray.far = cam.wantDist + 0.5;
-    const hits = me ? this.ray.intersectObjects(this.ship.blockers, false) : [];
+    if (!this.helmBlockers) this.helmBlockers = this.ship.blockers.filter((b) => !b.userData.roof);
+    const hits = me ? this.ray.intersectObjects(cam.helm ? this.helmBlockers : this.ship.blockers, false) : [];
     if (hits.length) want = Math.max(1.4, hits[0].distance - 0.45);
     cam.dist += (want - cam.dist) * (want < cam.dist ? Math.min(1, dt * 18) : Math.min(1, dt * 3));
     this.camera.position.copy(cam.target).addScaledVector(dir, cam.dist);
